@@ -4,6 +4,16 @@ The proxy takes every stream published to MediaMTX and puts it in OBS as a media
 
 Everything runs on the OBS machine as two ordinary programs. No Docker, no WSL, no install.
 
+## If you are streaming to this machine
+
+The whole address is the proxy machine, a slash, and the name you were given:
+
+```
+rtmp://<proxy-machine-lan-ip>/<name>
+```
+
+There is no password. In OBS: **Settings > Stream**, Service `Custom...`, Server `rtmp://<proxy-machine-lan-ip>`, Stream Key `<name>`, then **Start Streaming**. You need to be on the same network as the proxy machine. The rest of this page is for whoever runs it; step 7 covers what happens once you are live.
+
 ## What you need
 
 - The bundle zip, `lanops-stream-proxy-windows.zip`. It contains `stream-proxy.exe`, `mediamtx.exe`, the configs and `start.cmd`.
@@ -250,8 +260,9 @@ The proxy does not serve video. It only drives OBS. Viewers watch whatever OBS o
 
 ## 7. How the streamers connect
 
-Any RTMP encoder works. Most people will use OBS on their own machine, and it
-only needs three things.
+Every streamer publishes to `rtmp://<proxy-machine-lan-ip>/<name>`: this machine's
+address, a slash, then the name they were given. Any RTMP encoder works, and most
+people will use OBS on their own machine. It needs two fields.
 
 ### In their OBS
 
@@ -269,6 +280,10 @@ machine. If MediaMTX's RTMP port has been changed from 1935, they need
 
 Replace the stream key with their own name. Then **Start Streaming**. Nothing else needs changing, and they do not need to
 install anything.
+
+The server field takes the machine and nothing else. `rtmp://<proxy-machine-lan-ip>/live`
+with the key `cam1` publishes to the path `live/cam1`, which is a different
+stream whose name carries the slash into OBS and onto the label.
 
 Anything that can publish RTMP works the same way: Streamlabs, vMix, Larix on a
 phone, or ffmpeg:
