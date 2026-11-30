@@ -9,6 +9,13 @@ Thanks to everyone involved in the following projects:
 https://github.com/bluenviron/mediamtx
 https://github.com/andreykaipov/goobs
 
+## Download
+
+Prebuilt artifacts are on the [releases page](https://github.com/LanOps/lanops-stream-proxy/releases), each with a `.sha256` beside it:
+
+- **Windows** — `lanops-stream-proxy-windows-<version>.zip`. The bundle: the proxy, MediaMTX, the configs, `start.cmd` and the runbook. Unzip it on the OBS machine and run `start.cmd`; nothing to install.
+- **Linux** — `lanops-stream-proxy-linux-amd64-<version>.tar.gz`. One static binary; give it a `.env` and run it next to MediaMTX and OBS.
+
 ## Prerequisites
 
 - OBS running with the WebSocket server enabled (Tools > WebSocket Server Settings)
