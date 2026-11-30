@@ -1,8 +1,11 @@
-name: windows
+name: build
 
-# Windows is the platform the bundle ships for, so this runs on a real Windows
-# runner rather than a Linux container. ci.yml covers lint, the Linux test run
-# and the Docker image; this owns everything Windows and the release.
+# Produces everything people download: the Windows bundle the runbook is
+# written for, the Linux builds, and the draft release they are attached to.
+# ci.yml covers lint, the Linux test run and the Docker image.
+#
+# Windows runs on a real Windows runner rather than a Linux container, because
+# only that can execute the binary.
 
 on:
   push:
@@ -102,6 +105,53 @@ jobs:
           name: stream-proxy-windows
           path: dist/stream-proxy.exe
 
+  linux:
+    name: Build for Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
+
+      - name: Work out the version
+        id: version
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      # CGO off, because the tarball is dropped onto whatever distribution the
+      # event machine runs and there is no glibc version to match. The proxy has
+      # no cgo dependencies, so this costs nothing.
+      - name: Build and package
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          (cd src && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -ldflags "-s -w -X main.version=${VERSION}" \
+            -o ../dist/stream-proxy ./cmd/stream-proxy)
+          tar -C dist -czf "dist/lanops-stream-proxy-linux-amd64-${VERSION}.tar.gz" stream-proxy
+          rm dist/stream-proxy
+          (cd dist && sha256sum "lanops-stream-proxy-linux-amd64-${VERSION}.tar.gz" \
+            > "lanops-stream-proxy-linux-amd64-${VERSION}.tar.gz.sha256")
+
+      - name: Keep the tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-stream-proxy
+          path: |
+            dist/lanops-stream-proxy-linux-*.tar.gz
+            dist/lanops-stream-proxy-linux-*.tar.gz.sha256
+
   bundle:
     name: Package the bundle
     needs: windows
@@ -140,7 +190,9 @@ jobs:
   release:
     name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: bundle
+    needs:
+      - bundle
+      - linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -148,7 +200,13 @@ jobs:
           name: windows-bundle
           path: dist
 
-      - name: Attach the bundle to a draft release
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-stream-proxy*
+          path: dist
+          merge-multiple: true
+
+      - name: Attach the builds to a draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -157,5 +215,6 @@ jobs:
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
                  --title "$tag" \
-                 --notes "Windows bundle built from ${GITHUB_SHA}. Write the notes, then publish."
-          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber dist/*.zip dist/*.zip.sha256
+                 --notes "Windows bundle and Linux builds from ${GITHUB_SHA}. Write the notes, then publish."
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber \
+            dist/*.zip dist/*.zip.sha256 dist/*.tar.gz dist/*.tar.gz.sha256
