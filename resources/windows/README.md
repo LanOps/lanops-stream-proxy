@@ -4,6 +4,16 @@ The proxy takes every stream published to MediaMTX and puts it in OBS as a media
 
 Everything runs on the OBS machine as two ordinary programs. No Docker, no WSL, no install.
 
+## If you are streaming to this machine
+
+The whole address is the proxy machine, a slash, and the name you were given:
+
+```
+rtmp://<proxy-machine-lan-ip>/<name>
+```
+
+There is no password. In OBS: **Settings > Stream**, Service `Custom...`, Server `rtmp://<proxy-machine-lan-ip>`, Stream Key `<name>`, then **Start Streaming**. You need to be on the same network as the proxy machine. The rest of this page is for whoever runs it; step 7 covers what happens once you are live.
+
 ## What you need
 
 - The bundle zip, `lanops-stream-proxy-windows.zip`. It contains `stream-proxy.exe`, `mediamtx.exe`, the configs and `start.cmd`.
@@ -250,8 +260,9 @@ The proxy does not serve video. It only drives OBS. Viewers watch whatever OBS o
 
 ## 7. How the streamers connect
 
-Any RTMP encoder works. Most people will use OBS on their own machine, and it
-only needs three things.
+Every streamer publishes to `rtmp://<proxy-machine-lan-ip>/<name>`: this machine's
+address, a slash, then the name they were given. Any RTMP encoder works, and most
+people will use OBS on their own machine. It needs two fields.
 
 ### In their OBS
 
@@ -269,6 +280,10 @@ machine. If MediaMTX's RTMP port has been changed from 1935, they need
 
 Replace the stream key with their own name. Then **Start Streaming**. Nothing else needs changing, and they do not need to
 install anything.
+
+The server field takes the machine and nothing else. `rtmp://<proxy-machine-lan-ip>/live`
+with the key `cam1` publishes to the path `live/cam1`, which is a different
+stream whose name carries the slash into OBS and onto the label.
 
 Anything that can publish RTMP works the same way: Streamlabs, vMix, Larix on a
 phone, or ffmpeg:
@@ -303,8 +318,10 @@ in the API. Four rules, and the first two have already cost people an evening:
   example, is centred with black bars down the sides.
 - Their audio comes through with the picture. If you do not want a streamer's
   mic in the programme mix, mute the `media_source-<name>` source in OBS.
-- When they stop, MediaMTX drops the stream and the proxy removes their sources
-  within about 7 seconds. When they start again they come back, enabled.
+- When they stop, the stream leaves the rotation within about 10 seconds and
+  their sources stay in OBS, hidden. They are removed ten minutes after the
+  publisher stopped. That hold is what lets a returning encoder keep its
+  `enabled` flag, its place in the rotation and its sources.
 
 ### Check it without a streamer
 
@@ -329,10 +346,10 @@ Within 30 seconds `test` appears in the API and in OBS. Stop it with Ctrl+C.
 ## While it is running
 
 - **One visible at a time.** The rotation shows one stream, then fades to the next, every 30 seconds, in the order the streams were first seen. A changeover fades over 5 seconds.
-- **First appearance takes up to 30 seconds.** Sources are added on a 7 second cycle; the rotation that makes one visible runs on a 30 second cycle.
+- **First appearance takes up to 30 seconds.** Sources are added on a 7 second cycle; the rotation checks every 10 seconds and holds each stream for 30.
 - **Only live streams count.** A path exists in MediaMTX the moment someone publishes to it, and disappears when they stop. Paths that are listed but have no publisher, for example ones defined in `mediamtx.yml`, report as not ready and are ignored. Nothing creates a media source that can never connect.
-- **Stopping a stream cleans up.** When a publisher stops, the proxy removes their sources from OBS within about 7 seconds. If they were the visible one, the rotation moves straight to the next stream instead of waiting out the rest of the 30 seconds. Measured at 7 seconds end to end: publisher killed, sources removed, next stream on screen.
-- **A stream that comes back is enabled again.** Its sources are recreated and it rejoins the rotation. If you had deliberately dropped someone from the rotation, disable them again after they reconnect.
+- **A stopped stream leaves the screen, not the scene.** The rotation notices the visible stream has no publisher within about 10 seconds and moves to the next one instead of waiting out the rest of its 30. The sources stay in OBS, hidden, for ten minutes; after that the stream row and its sources are removed.
+- **A stream that comes back keeps its settings.** It returns with the same `enabled` flag, rotation position and sources, so a stream you took out of the rotation stays out when its publisher reconnects.
 - **Do not rename or delete `media_source-<name>` or `text-<name>`.** The proxy recreates missing ones, but the fade filters are looked up by source name.
 - **Stay on one scene collection.** The proxy resolves the scene UUID when it connects and keeps using it.
 - **Only the visible stream decodes.** Sources are created with `close_when_inactive`, so OBS drops an RTMP stream as soon as the rotation hides it and reopens it on the way back in. That keeps CPU flat however many streams are enabled. If a build misbehaves with it, set `OBS_CLOSE_WHEN_INACTIVE=false` in `.env`.
